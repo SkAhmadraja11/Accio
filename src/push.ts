@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { config } from './config.js';
 import type { SimBallEvent } from './simulator.js';
 
