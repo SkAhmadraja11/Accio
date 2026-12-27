@@ -192,9 +192,13 @@ export default function App() {
   const [predError, setPredError] = useState<string | null>(null);
   const [predBusy, setPredBusy] = useState(false);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [lbLoading, setLbLoading] = useState(false);
+  const [lbError, setLbError] = useState<string | null>(null);
 
   // Chat
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [chatLoading, setChatLoading] = useState(false);
+  const [chatLoadError, setChatLoadError] = useState<string | null>(null);
   const [chatText, setChatText] = useState('');
   const [chatError, setChatError] = useState<string | null>(null);
   const [chatBusy, setChatBusy] = useState(false);
@@ -224,24 +228,32 @@ export default function App() {
   });
 
   const fetchLeaderboard = useCallback(async (matchId: string) => {
+    setLbLoading(true);
+    setLbError(null);
     try {
       const res = await fetch(`/api/matches/${encodeURIComponent(matchId)}/leaderboard`);
-      if (!res.ok) return;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { leaderboard: LeaderboardEntry[] };
       setLeaderboard(data.leaderboard);
-    } catch {
-      // ignore transient error
+    } catch (err: unknown) {
+      setLbError(err instanceof Error ? err.message : 'Unable to load leaderboard');
+    } finally {
+      setLbLoading(false);
     }
   }, []);
 
   const fetchChat = useCallback(async (matchId: string) => {
+    setChatLoading(true);
+    setChatLoadError(null);
     try {
       const res = await fetch(`/api/matches/${encodeURIComponent(matchId)}/chat`);
-      if (!res.ok) return;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { messages: ChatMessage[] };
       setMessages(data.messages);
-    } catch {
-      // ignore transient error
+    } catch (err: unknown) {
+      setChatLoadError(err instanceof Error ? err.message : 'Unable to load chat');
+    } finally {
+      setChatLoading(false);
     }
   }, []);
 
@@ -721,7 +733,7 @@ export default function App() {
                 </button>
               ) : (
                 <button type="button" className="link-btn" onClick={() => setAuthOpen((v) => !v)}>
-                  Sign in
+                  Log in
                 </button>
               )}
             </div>
@@ -1012,30 +1024,38 @@ export default function App() {
 
             <div className="divider-section">
               <h2 className="section-heading">Leaderboard</h2>
-              <table className="leader-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Rank</th>
-                    <th scope="col">Fan</th>
-                    <th scope="col">Pts</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {leaderboard.length === 0 ? (
+              {lbLoading && <p className="notice">Loading...</p>}
+              {lbError && (
+                <p role="alert" className="notice notice--error">
+                  Error: {lbError}
+                </p>
+              )}
+              {!lbLoading && !lbError && (
+                <table className="leader-table">
+                  <thead>
                     <tr>
-                      <td colSpan={3}>No scores yet</td>
+                      <th scope="col">Rank</th>
+                      <th scope="col">Fan</th>
+                      <th scope="col">Pts</th>
                     </tr>
-                  ) : (
-                    leaderboard.map((row) => (
-                      <tr key={row.userId}>
-                        <td>{row.rank}</td>
-                        <td>{row.name}</td>
-                        <td>{row.points}</td>
+                  </thead>
+                  <tbody>
+                    {leaderboard.length === 0 ? (
+                      <tr>
+                        <td colSpan={3}>No scores yet</td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                    ) : (
+                      leaderboard.map((row) => (
+                        <tr key={row.userId}>
+                          <td>{row.rank}</td>
+                          <td>{row.name}</td>
+                          <td>{row.points}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              )}
             </div>
           </section>
         )}
@@ -1043,9 +1063,16 @@ export default function App() {
         {activeTab === 'chat' && (
           <section id="panel-chat" role="tabpanel" aria-labelledby="tab-chat">
             <h2 className="section-heading">Chat</h2>
-            {messages.length === 0 ? (
+            {chatLoading && <p className="notice">Loading...</p>}
+            {chatLoadError && (
+              <p role="alert" className="notice notice--error">
+                Error: {chatLoadError}
+              </p>
+            )}
+            {!chatLoading && !chatLoadError && messages.length === 0 && (
               <p className="notice">No messages yet</p>
-            ) : (
+            )}
+            {messages.length > 0 && (
               <ul className="ball-feed">
                 {messages.map((m) => (
                   <li key={m.id} className="chat-row">

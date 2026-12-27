@@ -8,6 +8,7 @@
   --boundary-yellow: #f2b705;
   --font-score: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
   --font-body: 'Source Sans 3', system-ui, -apple-system, sans-serif;
+  --radius: 6px;
 }
 
 *,
@@ -64,7 +65,7 @@ body {
 .scoreboard-inner {
   max-width: 960px;
   margin: 0 auto;
-  padding: 12px 16px 14px;
+  padding: 16px;
 }
 
 .scoreboard-top {
@@ -72,8 +73,8 @@ body {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px 12px;
-  margin-bottom: 6px;
+  gap: 8px 16px;
+  margin-bottom: 8px;
 }
 
 .match-name {
@@ -152,7 +153,7 @@ body {
   color: var(--chalk);
   background: var(--pitch);
   border: 1px solid var(--chalk);
-  border-radius: 4px;
+  border-radius: var(--radius);
 }
 
 .match-select:focus-visible {
@@ -164,10 +165,10 @@ body {
 .over-strip {
   max-width: 960px;
   margin: 0 auto;
-  padding: 10px 16px;
+  padding: 8px 16px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
   border-bottom: 1px solid var(--rule);
   background: var(--chalk);
   min-width: 0;
@@ -184,10 +185,10 @@ body {
 .over-balls {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   flex-wrap: nowrap;
   overflow-x: auto;
-  padding: 2px 0;
+  padding: 4px 0;
   min-width: 0;
   scrollbar-width: none;
 }
@@ -247,7 +248,7 @@ body {
   background: transparent;
   border: 0;
   border-bottom: 3px solid transparent;
-  padding: 12px 4px;
+  padding: 8px 4px;
   min-height: 44px;
   font-family: var(--font-body);
   font-size: 0.9375rem;
@@ -275,7 +276,7 @@ body {
 }
 
 .section-heading {
-  margin: 0 0 12px;
+  margin: 0 0 8px;
   font-size: 1rem;
   font-weight: 700;
   color: var(--ink);
@@ -283,7 +284,7 @@ body {
 
 .notice {
   margin: 0;
-  padding: 12px 0;
+  padding: 16px 0;
   font-size: 0.9375rem;
   color: var(--ink-muted);
   border-bottom: 1px solid var(--rule);
@@ -292,7 +293,7 @@ body {
 .notice--error {
   color: var(--ink);
   font-weight: 600;
-  padding-left: 12px;
+  padding: 8px 0 8px 16px;
   border-left: 3px solid var(--ink);
   border-bottom: 0;
 }
@@ -320,13 +321,13 @@ body {
   appearance: none;
   background: transparent;
   border: 1px solid var(--chalk);
-  border-radius: 4px;
+  border-radius: var(--radius);
   color: var(--chalk);
   font-family: var(--font-body);
   font-size: 0.8125rem;
   font-weight: 600;
-  padding: 4px 10px;
-  min-height: 30px;
+  padding: 4px 8px;
+  min-height: 32px;
   cursor: pointer;
 }
 
@@ -342,33 +343,36 @@ body {
 .auth-switch,
 .ask-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .summary-strip {
-  padding-bottom: 12px;
+  padding-bottom: 16px;
   margin-bottom: 16px;
   border-bottom: 1px solid var(--rule);
 }
 
 .summary-list {
-  margin: 6px 0 0;
-  padding-left: 18px;
+  margin: 8px 0 0;
+  padding-left: 16px;
   font-size: 0.875rem;
   color: var(--ink-muted);
 }
 
 .chat-row {
-  padding: 10px 4px;
+  padding: 8px 4px;
   border-bottom: 1px solid var(--rule);
+  text-align: left;
 }
 
 .ask-answer {
   margin: 0;
-  padding: 10px 12px;
+  padding: 8px 16px;
   border-left: 3px solid var(--pitch);
   font-size: 0.9375rem;
   color: var(--ink);
+  text-align: left;
 }
 
 /* Ball feed: plain list with dividers, left aligned */
@@ -380,10 +384,10 @@ body {
 
 .ball-row {
   display: grid;
-  grid-template-columns: 44px 36px minmax(0, 1fr);
+  grid-template-columns: 40px 32px minmax(0, 1fr);
   align-items: start;
-  gap: 10px;
-  padding: 12px 4px;
+  gap: 8px;
+  padding: 16px 4px;
   border-bottom: 1px solid var(--rule);
   text-align: left;
 }
@@ -447,7 +451,7 @@ body {
 /* Forms & controls for Predict, Chat, Ask */
 .form-stack {
   display: grid;
-  gap: 12px;
+  gap: 16px;
   max-width: 520px;
 }
 
@@ -460,7 +464,7 @@ body {
 .bucket-btn {
   appearance: none;
   min-height: 44px;
-  padding: 8px 6px;
+  padding: 8px;
   font-family: var(--font-score);
   font-variant-numeric: tabular-nums;
   font-size: 1.25rem;
@@ -468,7 +472,7 @@ body {
   color: var(--ink);
   background: var(--chalk);
   border: 1.5px solid var(--ink);
-  border-radius: 4px;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
@@ -488,27 +492,28 @@ body {
 
 .text-input {
   width: 100%;
+  min-width: 0;
   min-height: 44px;
-  padding: 10px 12px;
+  padding: 8px 16px;
   font-family: var(--font-body);
   font-size: 1rem;
   color: var(--ink);
   background: var(--chalk);
   border: 1.5px solid var(--ink);
-  border-radius: 4px;
+  border-radius: var(--radius);
 }
 
 .primary-btn {
   appearance: none;
   min-height: 44px;
-  padding: 10px 16px;
+  padding: 8px 16px;
   font-family: var(--font-body);
   font-size: 0.9375rem;
   font-weight: 700;
   color: var(--chalk);
   background: var(--pitch);
   border: 1.5px solid var(--pitch);
-  border-radius: 4px;
+  border-radius: var(--radius);
   cursor: pointer;
   justify-self: start;
 }
