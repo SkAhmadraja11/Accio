@@ -193,12 +193,19 @@ function matchIdFromPath(pathname: string): string | null {
   return m ? decodeURIComponent(m[1]) : null;
 }
 
+function formatChatTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(d);
+}
+
 export default function App() {
   const [pathname, setPathname] = useState<string>(() =>
     typeof window !== 'undefined' ? window.location.pathname : '/',
   );
   const routeMatchId = matchIdFromPath(pathname);
-  const isHome = routeMatchId === null;
+  const isHome = pathname === '/';
+  const isNotFound = !isHome && routeMatchId === null;
 
   const navigate = useCallback((to: string) => {
     window.history.pushState({}, '', to);
@@ -240,6 +247,22 @@ export default function App() {
   const [authName, setAuthName] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [newBallsCount, setNewBallsCount] = useState(0);
+  const chatScrollRef = useRef<HTMLUListElement | null>(null);
+  const chatStickBottomRef = useRef(true);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   // Predict & Leaderboard
   const [bucket, setBucket] = useState<Bucket>('6-10');
@@ -349,7 +372,7 @@ export default function App() {
   }, [routeMatchId]);
 
   useEffect(() => {
-    if (isHome) return;
+    if (isHome || isNotFound) return;
     let active = true;
     setLoadingMatches(true);
     setMatchError(null);
@@ -391,7 +414,7 @@ export default function App() {
   }, [reloadKey]);
 
   useEffect(() => {
-    if (isHome || !selectedMatchId) return;
+    if (isHome || isNotFound || !selectedMatchId) return;
     let active = true;
     let ws: WebSocket | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -419,6 +442,9 @@ export default function App() {
       });
       if (prevTopSeqRef.current !== null && incoming.seq > prevTopSeqRef.current) {
         setLatestBallSeq(incoming.seq);
+        if (typeof window !== 'undefined' && window.scrollY > 240) {
+          setNewBallsCount((c) => c + 1);
+        }
         const kind = ballKind(incoming);
         if (kind === 'wicket' || kind === 'boundary') {
           setBoardFlash(kind);
@@ -577,7 +603,13 @@ export default function App() {
 
     const overGroups = [...overGroupsMap.values()]
       .sort((a, b) => b.over - a.over)
-      .map((g) => ({ ...g, balls: [...g.balls].reverse() }));
+      .map((g) => ({
+        ...g,
+        wickets: g.balls.filter((b) => b.wicket).length,
+        fours: g.balls.filter((b) => b.runs === 4).length,
+        sixes: g.balls.filter((b) => b.runs === 6).length,
+        balls: [...g.balls].reverse(),
+      }));
 
     const nextPredictOver =
       inningsBalls.length === 0
@@ -585,6 +617,8 @@ export default function App() {
         : legalBalls % 6 === 0 && legalBalls > 0
           ? completedOvers + 1
           : completedOvers + 2;
+
+    const ballsUntilLock = inningsBalls.length === 0 ? 0 : (6 - ballsInOver) % 6;
 
     return {
       runs,
@@ -599,9 +633,37 @@ export default function App() {
       currentOverBalls,
       overGroups,
       nextPredictOver,
+      ballsUntilLock,
       hasBalls: inningsBalls.length > 0,
     };
   }, [balls, selectedMatch]);
+
+  useEffect(() => {
+    if (isHome) {
+      document.title = 'Krikbuzz Live';
+    } else if (isNotFound) {
+      document.title = 'Page not found — Krikbuzz Live';
+    } else if (selectedMatch) {
+      document.title = `${scoreboard.runs}/${scoreboard.wickets} · ${selectedMatch.teamA} v ${selectedMatch.teamB} — Krikbuzz Live`;
+    } else {
+      document.title = 'Match — Krikbuzz Live';
+    }
+  }, [isHome, isNotFound, selectedMatch, scoreboard.runs, scoreboard.wickets]);
+
+  useEffect(() => {
+    const onScroll = () => {
+      if (window.scrollY < 160) setNewBallsCount(0);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    const el = chatScrollRef.current;
+    if (el && chatStickBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [messages.length]);
 
   const myLbEntry = auth ? leaderboard.find((r) => r.userId === auth.user.id) ?? null : null;
   const lockedIsCurrent =
@@ -678,6 +740,8 @@ export default function App() {
       localStorage.setItem(AUTH_KEY, JSON.stringify(next));
       setAuthOpen(false);
       setAuthPassword('');
+      setShowPassword(false);
+      showToast(`Signed in as ${data.user.name}.`);
     } catch {
       setAuthError('Could not reach the server.');
     } finally {
@@ -687,7 +751,9 @@ export default function App() {
 
   function handleLogout() {
     setAuth(null);
+    setProfileOpen(false);
     localStorage.removeItem(AUTH_KEY);
+    showToast('Logged out.');
   }
 
   function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
@@ -770,6 +836,7 @@ export default function App() {
         over: targetOver,
         bucket,
       });
+      showToast(`Prediction locked: ${bucket} for over ${targetOver}.`);
       void fetchLeaderboard(selectedMatchId);
     } catch {
       setPredError('Could not reach the server.');
@@ -865,6 +932,30 @@ export default function App() {
 
   const currentSideActive: SideTabId = activeTab === 'live' ? sideTab : activeTab;
 
+  const toastEl = toast ? (
+    <div role="status" className="toast">
+      <span>{toast}</span>
+      <button type="button" className="toast-close" onClick={() => setToast(null)}>
+        Dismiss
+      </button>
+    </div>
+  ) : null;
+
+  if (isNotFound) {
+    return (
+      <div className="app">
+        <main className="not-found">
+          <h1 className="section-title">Page not found</h1>
+          <p className="note">That match or page does not exist.</p>
+          <button type="button" className="primary-btn" onClick={() => navigate('/')}>
+            Go home
+          </button>
+        </main>
+        {toastEl}
+      </div>
+    );
+  }
+
   if (isHome) {
     return (
       <div className="app">
@@ -923,15 +1014,24 @@ export default function App() {
                 <label htmlFor="home-auth-password" className="field-label">
                   Password
                 </label>
-                <input
-                  id="home-auth-password"
-                  type="password"
-                  className="text-input"
-                  value={authPassword}
-                  onChange={(e) => setAuthPassword(e.target.value)}
-                  minLength={6}
-                  required
-                />
+                <div className="password-row">
+                  <input
+                    id="home-auth-password"
+                    type={showPassword ? 'text' : 'password'}
+                    className="text-input"
+                    value={authPassword}
+                    onChange={(e) => setAuthPassword(e.target.value)}
+                    minLength={6}
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => setShowPassword((v) => !v)}
+                  >
+                    {showPassword ? 'Hide' : 'Show'}
+                  </button>
+                </div>
               </div>
               {authError && (
                 <p role="alert" className="error-msg">
@@ -939,7 +1039,7 @@ export default function App() {
                 </p>
               )}
               <button type="submit" className="primary-btn" disabled={authBusy}>
-                {authMode === 'signup' ? 'Sign up' : 'Log in'}
+                {authBusy ? 'Sending...' : authMode === 'signup' ? 'Sign up' : 'Log in'}
               </button>
             </form>
           </section>
@@ -952,6 +1052,7 @@ export default function App() {
             window.scrollTo({ top: 0 });
           }}
         />
+        {toastEl}
       </div>
     );
   }
@@ -982,9 +1083,25 @@ export default function App() {
                 </button>
               )}
               {auth ? (
-                <button type="button" className="board-btn" onClick={handleLogout}>
-                  Log out
-                </button>
+                <div className="profile-wrap">
+                  <button
+                    type="button"
+                    className="board-btn"
+                    aria-expanded={profileOpen}
+                    onClick={() => setProfileOpen((v) => !v)}
+                  >
+                    {auth.user.name}
+                  </button>
+                  {profileOpen && (
+                    <div className="profile-menu" role="menu">
+                      <p className="profile-name">{auth.user.name}</p>
+                      <p className="profile-email">{auth.user.email}</p>
+                      <button type="button" className="secondary-btn" onClick={handleLogout}>
+                        Log out
+                      </button>
+                    </div>
+                  )}
+                </div>
               ) : (
                 <button type="button" className="board-btn" onClick={() => setAuthOpen((v) => !v)}>
                   Log in
@@ -1135,27 +1252,36 @@ export default function App() {
               />
             </div>
             <div>
-              <label htmlFor="auth-password" className="field-label">
-                Password
-              </label>
-              <input
-                id="auth-password"
-                type="password"
-                className="text-input"
-                value={authPassword}
-                onChange={(e) => setAuthPassword(e.target.value)}
-                minLength={6}
-                required
-              />
-            </div>
-            {authError && (
-              <p role="alert" className="error-msg">
-                {authError}
-              </p>
-            )}
-            <button type="submit" className="primary-btn" disabled={authBusy}>
-              {authMode === 'signup' ? 'Sign up' : 'Log in'}
-            </button>
+                <label htmlFor="auth-password" className="field-label">
+                  Password
+                </label>
+                <div className="password-row">
+                  <input
+                    id="auth-password"
+                    type={showPassword ? 'text' : 'password'}
+                    className="text-input"
+                    value={authPassword}
+                    onChange={(e) => setAuthPassword(e.target.value)}
+                    minLength={6}
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => setShowPassword((v) => !v)}
+                  >
+                    {showPassword ? 'Hide' : 'Show'}
+                  </button>
+                </div>
+              </div>
+              {authError && (
+                <p role="alert" className="error-msg">
+                  {authError}
+                </p>
+              )}
+              <button type="submit" className="primary-btn" disabled={authBusy}>
+                {authBusy ? 'Sending...' : authMode === 'signup' ? 'Sign up' : 'Log in'}
+              </button>
           </form>
         </section>
       )}
@@ -1217,11 +1343,28 @@ export default function App() {
             <p className="note">No balls yet</p>
           )}
 
+          {newBallsCount > 0 && (
+            <button
+              type="button"
+              className="new-balls-btn"
+              onClick={() => {
+                setNewBallsCount(0);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            >
+              {newBallsCount} new ball{newBallsCount === 1 ? '' : 's'}
+            </button>
+          )}
+
           {scoreboard.overGroups.map((group) => (
             <div key={group.over} className="over-group">
               <div className="over-group-header">
                 <h2 className="over-group-title">Over {group.over}</h2>
-                <span className="over-group-total">{group.totalRuns} runs</span>
+                <span className="over-group-total">
+                  {group.totalRuns} runs
+                  {group.wickets > 0 ? ` · ${group.wickets}w` : ''}
+                  {group.fours + group.sixes > 0 ? ` · ${group.fours}x4 ${group.sixes}x6` : ''}
+                </span>
               </div>
               <ol className="ball-list">
                 {group.balls.map((ball) => (
@@ -1278,6 +1421,11 @@ export default function App() {
             >
               <div className="stack">
                 <h2 className="section-title">Over {scoreboard.nextPredictOver} runs</h2>
+                {scoreboard.ballsUntilLock > 0 && (
+                  <p className="note">
+                    {scoreboard.ballsUntilLock} legal ball{scoreboard.ballsUntilLock === 1 ? '' : 's'} until over {scoreboard.nextPredictOver} starts.
+                  </p>
+                )}
                 <div className="bucket-grid" role="group" aria-label="Run range">
                   {BUCKETS.map((b) => (
                     <button
@@ -1297,7 +1445,7 @@ export default function App() {
                   disabled={!auth || predBusy}
                   onClick={() => void handleLockPrediction()}
                 >
-                  Lock prediction
+                  {predBusy ? 'Locking...' : 'Lock prediction'}
                 </button>
                 {!auth && <p className="note">Log in to lock a prediction.</p>}
                 {lockedIsCurrent && lockedPred && (
@@ -1397,13 +1545,30 @@ export default function App() {
                   <p className="note">No messages yet</p>
                 )}
                 {messages.length > 0 && (
-                  <ul className="ball-list">
-                    {messages.map((m) => (
-                      <li key={m.id} className="chat-item">
-                        <p className="chat-name">{m.name}</p>
-                        <p className="chat-text">{m.text}</p>
-                      </li>
-                    ))}
+                  <ul
+                    ref={chatScrollRef}
+                    className="ball-list chat-list-scroll"
+                    onScroll={(e) => {
+                      const el = e.currentTarget;
+                      chatStickBottomRef.current =
+                        el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+                    }}
+                  >
+                    {messages.map((m) => {
+                      const isOwn = auth?.user.id === m.userId;
+                      return (
+                        <li
+                          key={m.id}
+                          className={isOwn ? 'chat-item chat-item--own' : 'chat-item'}
+                        >
+                          <div className="chat-head">
+                            <p className="chat-name">{isOwn ? `${m.name} (You)` : m.name}</p>
+                            <span className="chat-time">{formatChatTime(m.createdAt)}</span>
+                          </div>
+                          <p className="chat-text">{m.text}</p>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </div>
@@ -1429,7 +1594,7 @@ export default function App() {
                     disabled={!auth}
                   />
                   <button type="submit" className="primary-btn" disabled={!auth || chatBusy}>
-                    Send
+                    {chatBusy ? 'Sending...' : 'Send'}
                   </button>
                 </div>
               </form>
@@ -1522,6 +1687,7 @@ export default function App() {
           )}
         </aside>
       </main>
+      {toastEl}
     </div>
   );
 }
