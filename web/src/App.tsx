@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import HomePage from './HomePage';
 import {
   formatLastUpdated,
   loadLastMatches,
@@ -187,9 +188,31 @@ function loadStoredAuth(): { token: string; user: AuthUser } | null {
   }
 }
 
+function matchIdFromPath(pathname: string): string | null {
+  const m = pathname.match(/^\/match\/([^/]+)\/?$/);
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
 export default function App() {
+  const [pathname, setPathname] = useState<string>(() =>
+    typeof window !== 'undefined' ? window.location.pathname : '/',
+  );
+  const routeMatchId = matchIdFromPath(pathname);
+  const isHome = routeMatchId === null;
+
+  const navigate = useCallback((to: string) => {
+    window.history.pushState({}, '', to);
+    setPathname(to);
+  }, []);
+
+  useEffect(() => {
+    const onPop = () => setPathname(window.location.pathname);
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
   const [matches, setMatches] = useState<MatchSummary[]>([]);
-  const [selectedMatchId, setSelectedMatchId] = useState<string>('');
+  const [selectedMatchId, setSelectedMatchId] = useState<string>(() => routeMatchId ?? '');
   const [balls, setBalls] = useState<Ball[]>([]);
   const [loadingMatches, setLoadingMatches] = useState(true);
   const [matchError, setMatchError] = useState<string | null>(null);
@@ -322,6 +345,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (routeMatchId) setSelectedMatchId(routeMatchId);
+  }, [routeMatchId]);
+
+  useEffect(() => {
+    if (isHome) return;
     let active = true;
     setLoadingMatches(true);
     setMatchError(null);
@@ -363,7 +391,7 @@ export default function App() {
   }, [reloadKey]);
 
   useEffect(() => {
-    if (!selectedMatchId) return;
+    if (isHome || !selectedMatchId) return;
     let active = true;
     let ws: WebSocket | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -837,14 +865,110 @@ export default function App() {
 
   const currentSideActive: SideTabId = activeTab === 'live' ? sideTab : activeTab;
 
+  if (isHome) {
+    return (
+      <div className="app">
+        {authOpen && !auth && (
+          <section className="auth-sheet" aria-label="Account">
+            <form className="stack" onSubmit={handleAuthSubmit}>
+              <div className="row-wrap">
+                <button
+                  type="button"
+                  className="choice-btn"
+                  aria-pressed={authMode === 'login'}
+                  onClick={() => setAuthMode('login')}
+                >
+                  Log in
+                </button>
+                <button
+                  type="button"
+                  className="choice-btn"
+                  aria-pressed={authMode === 'signup'}
+                  onClick={() => setAuthMode('signup')}
+                >
+                  Sign up
+                </button>
+                <button type="button" className="secondary-btn" onClick={() => setAuthOpen(false)}>
+                  Close
+                </button>
+              </div>
+              {authMode === 'signup' && (
+                <div>
+                  <label htmlFor="home-auth-name" className="field-label">
+                    Name
+                  </label>
+                  <input
+                    id="home-auth-name"
+                    className="text-input"
+                    value={authName}
+                    onChange={(e) => setAuthName(e.target.value)}
+                    required
+                  />
+                </div>
+              )}
+              <div>
+                <label htmlFor="home-auth-email" className="field-label">
+                  Email
+                </label>
+                <input
+                  id="home-auth-email"
+                  type="email"
+                  className="text-input"
+                  value={authEmail}
+                  onChange={(e) => setAuthEmail(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <label htmlFor="home-auth-password" className="field-label">
+                  Password
+                </label>
+                <input
+                  id="home-auth-password"
+                  type="password"
+                  className="text-input"
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  minLength={6}
+                  required
+                />
+              </div>
+              {authError && (
+                <p role="alert" className="error-msg">
+                  {authError}
+                </p>
+              )}
+              <button type="submit" className="primary-btn" disabled={authBusy}>
+                {authMode === 'signup' ? 'Sign up' : 'Log in'}
+              </button>
+            </form>
+          </section>
+        )}
+        <HomePage
+          onWatchLive={(id) => navigate(`/match/${encodeURIComponent(id)}`)}
+          onOpenAuth={(mode) => {
+            setAuthMode(mode);
+            setAuthOpen(true);
+            window.scrollTo({ top: 0 });
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="app">
       <header className={boardClass}>
         <div className="board-inner">
           <div className="board-top">
-            <h1 className="match-title">
-              {selectedMatch ? `${selectedMatch.teamA} v ${selectedMatch.teamB}` : 'Krikbuzz Live'}
-            </h1>
+            <div className="row-wrap" style={{ alignItems: 'center' }}>
+              <button type="button" className="board-btn" onClick={() => navigate('/')}>
+                Home
+              </button>
+              <h1 className="match-title">
+                {selectedMatch ? `${selectedMatch.teamA} v ${selectedMatch.teamB}` : 'Krikbuzz Live'}
+              </h1>
+            </div>
             <div className="board-top-right">
               <span className="status-label">{statusText}</span>
               {pushSupported && (
