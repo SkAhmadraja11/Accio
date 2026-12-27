@@ -296,6 +296,17 @@ body {
   border-bottom: 0;
 }
 
+.offline-banner {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 8px 16px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--chalk);
+  border-bottom: 2px solid var(--ink);
+}
+
 /* Ball feed: plain list with dividers, left aligned */
 .ball-feed {
   list-style: none;

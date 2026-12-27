@@ -1,4 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  formatLastUpdated,
+  loadLastMatches,
+  loadLastScorecard,
+  saveLastMatches,
+  saveLastScorecard,
+} from './offlineCache';
 
 interface MatchSummary {
   id: string;
@@ -79,6 +86,11 @@ export default function App() {
   const [loadingBalls, setLoadingBalls] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ballsError, setBallsError] = useState<string | null>(null);
+  const [isOffline, setIsOffline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false,
+  );
+  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
+  const [usingCachedScorecard, setUsingCachedScorecard] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>('live');
   const [bucket, setBucket] = useState<Bucket>('6-10');
   const [chatText, setChatText] = useState('');
@@ -93,6 +105,17 @@ export default function App() {
   });
 
   useEffect(() => {
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  useEffect(() => {
     let active = true;
     fetch('/api/matches')
       .then(async (res) => {
@@ -101,13 +124,28 @@ export default function App() {
       })
       .then((data) => {
         if (!active) return;
+        const now = new Date().toISOString();
+        saveLastMatches(data.matches, now);
         setMatches(data.matches);
+        setError(null);
+        setIsOffline(false);
         if (data.matches.length > 0) {
           setSelectedMatchId((prev) => prev || data.matches[0].id);
         }
       })
       .catch((err: unknown) => {
-        if (active) setError(err instanceof Error ? err.message : 'Unable to load matches');
+        if (!active) return;
+        const cached = loadLastMatches<MatchSummary>();
+        if (cached && cached.matches.length > 0) {
+          setMatches(cached.matches);
+          setSelectedMatchId((prev) => prev || cached.matches[0].id);
+          setLastUpdated(cached.updatedAt);
+          setUsingCachedScorecard(true);
+          setIsOffline(true);
+          setError(null);
+        } else {
+          setError(err instanceof Error ? err.message : 'Unable to load matches');
+        }
       })
       .finally(() => {
         if (active) setLoadingMatches(false);
@@ -130,7 +168,12 @@ export default function App() {
       })
       .then((data) => {
         if (!active) return;
+        const now = new Date().toISOString();
+        saveLastScorecard(selectedMatchId, data.balls, now);
         setBalls(data.balls);
+        setLastUpdated(now);
+        setUsingCachedScorecard(false);
+        setBallsError(null);
         const latest = data.balls[data.balls.length - 1];
         if (latest) {
           const isHighlight = latest.wicket || latest.runs === 4 || latest.runs === 6;
@@ -145,7 +188,17 @@ export default function App() {
         }
       })
       .catch((err: unknown) => {
-        if (active) setBallsError(err instanceof Error ? err.message : 'Unable to load balls');
+        if (!active) return;
+        const cached = loadLastScorecard<Ball>(selectedMatchId);
+        if (cached) {
+          setBalls(cached.balls);
+          setLastUpdated(cached.updatedAt);
+          setUsingCachedScorecard(true);
+          setIsOffline(true);
+          setBallsError(null);
+        } else {
+          setBallsError(err instanceof Error ? err.message : 'Unable to load balls');
+        }
       })
       .finally(() => {
         if (active) setLoadingBalls(false);
@@ -200,13 +253,15 @@ export default function App() {
     ? `${selectedMatch.teamA} vs ${selectedMatch.teamB}: ${scoreboard.runs} for ${scoreboard.wickets} in ${scoreboard.overs} overs, run rate ${scoreboard.runRate}`
     : '';
 
-  const statusText = loadingMatches || loadingBalls
-    ? 'Loading...'
-    : error || ballsError
-      ? 'Reconnecting...'
-      : selectedMatch
-        ? selectedMatch.status
-        : '';
+  const statusText = isOffline || usingCachedScorecard
+    ? 'Offline'
+    : loadingMatches || loadingBalls
+      ? 'Loading...'
+      : error || ballsError
+        ? 'Reconnecting...'
+        : selectedMatch
+          ? selectedMatch.status
+          : '';
 
   function handleTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, idx: number) {
     let nextIdx = idx;
@@ -274,6 +329,14 @@ export default function App() {
           )}
         </div>
       </header>
+
+      {(isOffline || usingCachedScorecard) && (
+        <div role="status" className="offline-banner">
+          {lastUpdated
+            ? `Offline · Last updated ${formatLastUpdated(lastUpdated)}`
+            : 'Offline · No cached scorecard'}
+        </div>
+      )}
 
       <section className="over-strip" aria-label={`Over ${scoreboard.currentOverNumber}`}>
         <span className="over-label">Over {scoreboard.currentOverNumber}</span>
