@@ -307,6 +307,68 @@ body {
   border-bottom: 2px solid var(--ink);
 }
 
+.header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.link-btn {
+  appearance: none;
+  background: transparent;
+  border: 1px solid var(--chalk);
+  border-radius: 4px;
+  color: var(--chalk);
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  min-height: 30px;
+  cursor: pointer;
+}
+
+.link-btn:focus-visible {
+  outline: 3px solid var(--chalk);
+  outline-offset: 2px;
+}
+
+.auth-bar {
+  border-bottom: 1px solid var(--rule);
+}
+
+.auth-switch,
+.ask-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.summary-strip {
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.summary-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 0.875rem;
+  color: var(--ink-muted);
+}
+
+.chat-row {
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.ask-answer {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--pitch);
+  font-size: 0.9375rem;
+  color: var(--ink);
+}
+
 /* Ball feed: plain list with dividers, left aligned */
 .ball-feed {
   list-style: none;

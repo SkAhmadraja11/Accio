@@ -2,21 +2,52 @@ import http from 'node:http';
 import { config } from './config.js';
 import { migrate } from './db/schema.js';
 import { seed } from './db/seed.js';
-import { closePool } from './db/pool.js';
+import { pool, closePool } from './db/pool.js';
 import { createApp } from './app.js';
+import { InMemoryEventBus } from './pubsub.js';
+import { MatchSimulator } from './simulator.js';
+import { attachWebSocketServer } from './ws.js';
+import { scoreOverPredictions } from './predictions.js';
+import { generateBallCommentary, generateInningsSummary } from './ai.js';
 
 async function main(): Promise<void> {
   await migrate();
   await seed();
 
-  const app = createApp();
+  const bus = new InMemoryEventBus();
+
+  const simulator = new MatchSimulator(pool, bus, config.simIntervalMs, {
+    onBallStored: (event) => {
+      void generateBallCommentary(pool, bus, event).catch(() => {});
+    },
+    onOverEnded: (info) => scoreOverPredictions(pool, bus, info),
+    onInningsEnded: (info) => generateInningsSummary(pool, bus, info),
+  });
+
+  const app = createApp({
+    db: pool,
+    bus,
+    onSimulate: async (matchId) => {
+      await simulator.start(matchId, true);
+    },
+  });
+
   const server = http.createServer(app);
+  const wsHandle = attachWebSocketServer(server, pool, bus);
 
   server.listen(config.port, () => {
     console.log(`Krikbuzz Live listening on http://localhost:${config.port}`);
+    if (config.enableSimulator) {
+      void simulator.start('demo').catch((err) => {
+        console.error('Failed to start demo simulator:', err);
+      });
+    }
   });
 
   const shutdown = async () => {
+    simulator.stopAll();
+    await wsHandle.close();
+    await bus.close();
     server.close();
     await closePool();
     process.exit(0);

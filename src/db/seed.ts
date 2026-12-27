@@ -20,9 +20,9 @@ export async function seed(db: pg.Pool = pool, cfg = config): Promise<void> {
   }
 
   await db.query(
-    `INSERT INTO matches (id, title, team_a, team_b, status, current_cycle, overs_per_innings)
-     VALUES ($1, $2, $3, $4, 'live', $5, 2)
+    `INSERT INTO matches (id, title, team_a, team_b, status, current_cycle, cycle_num, overs_per_innings)
+     VALUES ($1, $2, $3, $4, 'live', $5, 1, $6)
      ON CONFLICT (id) DO NOTHING`,
-    ['demo', 'IND vs AUS — Demo T2', 'IND', 'AUS', randomUUID()],
+    ['demo', 'IND vs AUS', 'IND', 'AUS', randomUUID(), cfg.simOversPerInnings || 20],
   );
 }

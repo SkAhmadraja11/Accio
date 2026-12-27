@@ -20,14 +20,18 @@ CREATE TABLE IF NOT EXISTS matches (
   team_b TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'live',
   current_cycle TEXT NOT NULL,
-  overs_per_innings INT NOT NULL DEFAULT 2,
+  cycle_num INT NOT NULL DEFAULT 1,
+  overs_per_innings INT NOT NULL DEFAULT 20,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS cycle_num INT NOT NULL DEFAULT 1;
 
 CREATE TABLE IF NOT EXISTS balls (
   seq BIGSERIAL PRIMARY KEY,
   match_id TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
   cycle_id TEXT NOT NULL,
+  cycle_num INT NOT NULL DEFAULT 1,
   innings INT NOT NULL,
   over_num INT NOT NULL,
   ball_in_over INT NOT NULL,
@@ -43,6 +47,8 @@ CREATE TABLE IF NOT EXISTS balls (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+ALTER TABLE balls ADD COLUMN IF NOT EXISTS cycle_num INT NOT NULL DEFAULT 1;
+
 CREATE INDEX IF NOT EXISTS idx_balls_match_seq ON balls (match_id, seq);
 CREATE INDEX IF NOT EXISTS idx_balls_match_cycle_inn_over ON balls (match_id, cycle_id, innings, over_num);
 
@@ -51,6 +57,7 @@ CREATE TABLE IF NOT EXISTS predictions (
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   match_id TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
   cycle_id TEXT NOT NULL,
+  cycle_num INT NOT NULL DEFAULT 1,
   innings INT NOT NULL,
   over_num INT NOT NULL,
   bucket TEXT NOT NULL CHECK (bucket IN ('0-5', '6-10', '11+')),
@@ -59,6 +66,8 @@ CREATE TABLE IF NOT EXISTS predictions (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (user_id, match_id, cycle_id, innings, over_num)
 );
+
+ALTER TABLE predictions ADD COLUMN IF NOT EXISTS cycle_num INT NOT NULL DEFAULT 1;
 
 CREATE TABLE IF NOT EXISTS chat_messages (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -70,6 +79,18 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 );
 
 CREATE INDEX IF NOT EXISTS idx_chat_match_created ON chat_messages (match_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS innings_summaries (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  match_id TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  cycle_id TEXT NOT NULL,
+  cycle_num INT NOT NULL DEFAULT 1,
+  innings INT NOT NULL,
+  summary TEXT NOT NULL,
+  highlights JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (match_id, cycle_id, innings)
+);
 `;
 
 export async function migrate(db: pg.Pool = pool): Promise<void> {

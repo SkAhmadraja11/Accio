@@ -12,18 +12,32 @@ export interface LlmResult {
   provider: 'gemini' | 'groq';
 }
 
+let lastCallAt = 0;
+
+export function hasLlmKey(): boolean {
+  return config.llmProvider === 'groq' ? Boolean(config.groqApiKey) : Boolean(config.geminiApiKey);
+}
+
 export async function callLlm(opts: LlmOptions): Promise<LlmResult | null> {
   const timeoutMs = opts.timeoutMs ?? config.llmTimeoutMs;
   const provider = config.llmProvider;
   const apiKey = provider === 'groq' ? config.groqApiKey : config.geminiApiKey;
   if (!apiKey) return null;
 
+  // Simple rate limiter so bursts fall back immediately instead of stalling.
+  const now = Date.now();
+  if (now - lastCallAt < config.llmMinIntervalMs) {
+    return null;
+  }
+  lastCallAt = now;
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     if (provider === 'gemini') {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const model = encodeURIComponent(config.geminiModel);
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const body: Record<string, unknown> = {
         contents: [{ role: 'user', parts: [{ text: opts.prompt }] }],
         generationConfig: {
@@ -59,7 +73,7 @@ export async function callLlm(opts: LlmOptions): Promise<LlmResult | null> {
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: 'llama-3.1-8b-instant',
+        model: config.groqModel,
         messages,
         max_tokens: opts.maxTokens ?? 180,
         temperature: 0.2,
