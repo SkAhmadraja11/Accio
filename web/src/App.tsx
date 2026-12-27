@@ -210,6 +210,12 @@ export default function App() {
   // Innings summary
   const [summary, setSummary] = useState<InningsSummary | null>(null);
 
+  // Wicket push alerts
+  const [pushStatus, setPushStatus] = useState<string | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const pushSupported =
+    typeof window !== 'undefined' && 'Notification' in window && 'serviceWorker' in navigator;
+
   const tabRefs = useRef<Record<TabId, HTMLButtonElement | null>>({
     live: null,
     predict: null,
@@ -535,6 +541,57 @@ export default function App() {
     localStorage.removeItem(AUTH_KEY);
   }
 
+  function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const raw = atob(base64);
+    const buf = new ArrayBuffer(raw.length);
+    const output = new Uint8Array(buf);
+    for (let i = 0; i < raw.length; i++) output[i] = raw.charCodeAt(i);
+    return output;
+  }
+
+  async function handleEnableWicketAlerts() {
+    if (!auth) {
+      setAuthOpen(true);
+      setPushStatus('Sign in to enable alerts.');
+      return;
+    }
+    setPushBusy(true);
+    setPushStatus(null);
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        setPushStatus('Alerts blocked in browser.');
+        return;
+      }
+      const keyRes = await fetch('/api/push/public-key');
+      const { publicKey } = (await keyRes.json()) as { publicKey: string | null };
+      if (!publicKey) {
+        setPushStatus('Push key not configured.');
+        return;
+      }
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKey),
+      });
+      const saveRes = await fetch('/api/push/subscribe', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${auth.token}`,
+        },
+        body: JSON.stringify(sub.toJSON()),
+      });
+      setPushStatus(saveRes.ok ? 'Wicket alerts on.' : 'Could not save subscription.');
+    } catch {
+      setPushStatus('Could not enable alerts.');
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
   async function handleLockPrediction() {
     if (!auth || !selectedMatchId) return;
     setPredBusy(true);
@@ -648,6 +705,16 @@ export default function App() {
             </h1>
             <div className="header-actions">
               {statusText && <span className="conn-status">{statusText}</span>}
+              {pushSupported && (
+                <button
+                  type="button"
+                  className="link-btn"
+                  disabled={pushBusy}
+                  onClick={() => void handleEnableWicketAlerts()}
+                >
+                  Wicket alerts
+                </button>
+              )}
               {auth ? (
                 <button type="button" className="link-btn" onClick={handleLogout}>
                   Sign out
@@ -707,6 +774,12 @@ export default function App() {
           {lastUpdated
             ? `Offline · Last updated ${formatLastUpdated(lastUpdated)}`
             : 'Offline · No cached scorecard'}
+        </div>
+      )}
+
+      {pushStatus && (
+        <div role="status" className="offline-banner">
+          {pushStatus}
         </div>
       )}
 

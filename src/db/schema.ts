@@ -91,6 +91,21 @@ CREATE TABLE IF NOT EXISTS innings_summaries (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (match_id, cycle_id, innings)
 );
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint TEXT UNIQUE NOT NULL,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS wicket_push_log (
+  seq BIGINT PRIMARY KEY,
+  match_id TEXT NOT NULL,
+  sent_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 `;
 
 export async function migrate(db: pg.Pool = pool): Promise<void> {

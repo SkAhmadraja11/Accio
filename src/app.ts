@@ -23,6 +23,7 @@ import {
   ChatError,
 } from './chat.js';
 import { answerQuestion } from './ai.js';
+import { saveSubscription } from './push.js';
 
 export interface AppOptions {
   db?: pg.Pool;
@@ -56,6 +57,14 @@ const chatSchema = z.object({
 
 const askSchema = z.object({
   question: z.string().trim().min(1).max(300),
+});
+
+const pushSubSchema = z.object({
+  endpoint: z.string().url().max(2000),
+  keys: z.object({
+    p256dh: z.string().min(1).max(500),
+    auth: z.string().min(1).max(500),
+  }),
 });
 
 export interface SerializedBall {
@@ -402,6 +411,25 @@ export function createApp(opts: AppOptions = {}): Express {
       });
     } catch (err) {
       console.error('summary error:', err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  app.get('/api/push/public-key', (_req: Request, res: Response) => {
+    res.json({ publicKey: config.vapidPublicKey || null });
+  });
+
+  app.post('/api/push/subscribe', auth, async (req: AuthedRequest, res: Response) => {
+    const parsed = pushSubSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid push subscription' });
+      return;
+    }
+    try {
+      await saveSubscription(db, req.user!.id, parsed.data);
+      res.status(201).json({ status: 'ok' });
+    } catch (err) {
+      console.error('push subscribe error:', err);
       res.status(500).json({ error: 'Internal server error' });
     }
   });
