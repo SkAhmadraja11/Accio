@@ -4,7 +4,13 @@ import { config } from '../config.js';
 const { Pool } = pg;
 
 export function createPool(connectionString = config.databaseUrl): pg.Pool {
-  return new Pool({ connectionString });
+  const needsSsl =
+    /supabase\.(co|com)/i.test(connectionString) ||
+    /sslmode=require/i.test(connectionString);
+  return new Pool({
+    connectionString,
+    ...(needsSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+  });
 }
 
 export const pool = createPool();
